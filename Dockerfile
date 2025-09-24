@@ -8,16 +8,18 @@ COPY --from=mwader/static-ffmpeg:8.0 /ffprobe /usr/local/bin/ffprobe
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \      
     PYTHONDONTWRITEBYTECODE=1 \
+    UV_PYTHON_INSTALL_DIR=/tmp/uv-python \
     UV_CACHE_DIR=/tmp/uv-cache \
-    UV_PYTHON_INSTALL_DIR=/tmp/uv-python
+    UV_TOOL_DIR=/tmp/uv-tools
 # PYTHONUNBUFFERED=1: Makes Python output appear immediately in docker logs
 # PYTHONDONTWRITEBYTECODE=1: Prevents .pyc files to keep image cleaner
-# UV_CACHE_DIR: Store uv cache in writable location for any user
 # UV_PYTHON_INSTALL_DIR: Store Python runtime in writable location for any user
+# UV_CACHE_DIR: Store uv cache in writable location for any user
+# UV_TOOL_DIR: Store uvx tools in writable location for any user
 
 # Create directories for host mounts and UV cache
-RUN mkdir -p /config /media /tmp/uv-cache /tmp/uv-python && \
-    chmod 777 /tmp/uv-cache /tmp/uv-python
+RUN mkdir -p /config /media /tmp/uv-python /tmp/uv-cache /tmp/uv-tools && \
+    chmod 777               /tmp/uv-python /tmp/uv-cache /tmp/uv-tools
 
 # Install Python using uv
 RUN uv python install 3.13.7
