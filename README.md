@@ -13,60 +13,63 @@ docker run --rm --volume=$(pwd):/media hheimbuerger/ytdlp-ffmpeg "https://www.yo
 
 ## Sources and Dependencies
 
-### Base Image
-- **Alpine-based uv image** (`ghcr.io/astral-sh/uv:alpine`) - Provides the uv Python package manager on a minimal Alpine Linux base
+### Alpine & uv (Base Image)
+- **Alpine-based uv image**: `ghcr.io/astral-sh/uv:alpine` — Provides the uv Python package manager on a minimal Alpine Linux base
 - **Why Alpine**: Small footprint (~5MB base), security-focused, and includes essential system tools
-- **Why uv**: Modern Python package manager that handles Python version management
+- **Why uv**: Modern Python package manager that handles Python Runtime management
 
-### FFmpeg Binaries  
-- **mwader/static-ffmpeg:8.0** - Hardened static PIE binaries from [mwader/static-ffmpeg](https://hub.docker.com/r/mwader/static-ffmpeg/) with no external dependencies
-- **Why these binaries**: True static builds that work on any Linux distribution without library conflicts
+### FFmpeg
 - **Version**: FFmpeg 8.0 with comprehensive codec support (x264, x265, libass, opus, etc.)
+- **Source**: `mwader/static-ffmpeg:8.0` — Hardened static PIE binaries from [mwader/static-ffmpeg](https://hub.docker.com/r/mwader/static-ffmpeg/) with no external dependencies, copied over at image build time
 
 ### Python Runtime
-- **Version**: Python 3.13.7 - Installed via uv at image build time
+- **Version**: Python 3.13.7
+- **Source**: Installed via uv at image build time
 
 ### yt-dlp
-- **Version**: latest - Installed dynamically at container execution time via `uvx --prerelease=allow`
+- **Version**: *latest*, at container runtime!
+- **Source**: Installed dynamically at container execution time via `uvx --prerelease=allow`
 - **Why this approach**: yt-dlp is changing daily and often needs to adapt to its sources, so this reduces the need to constantly rebuild the Docker image
 
 
-## Usage Examples
-
-### Version Information
-```bash
-# FFmpeg version
-✗ docker run --rm -it --entrypoint="" hheimbuerger/ytdlp-ffmpeg ffmpeg -version | grep "ffmpeg version"
-ffmpeg version 8.0 Copyright (c) 2000-2025 the FFmpeg developers
-
-# yt-dlp version (downloaded at runtime, so you'll get a different one)
-✗ docker run --rm -it hheimbuerger/ytdlp-ffmpeg --version  
-Installed 1 package in 79ms
-2025.09.19.232813
-
-# Python version
-✗ docker run --rm -it --entrypoint="" hheimbuerger/ytdlp-ffmpeg uv run python --version                
-Python 3.13.7
-```
-
-### Docker Run Examples
+## Docker Run Examples
 ```bash
 # Run as a particular user
 docker run --rm --user guest --volume $(pwd):/media hheimbuerger/ytdlp-ffmpeg "https://www.youtube.com/watch?v=ft3b1-Cm-0M"
 
 # Download with custom format and config directory
 docker run --rm \
-  -v $(pwd)/downloads:/media \
   -v $(pwd)/config:/config \
+  -v $(pwd)/downloads:/media \
   hheimbuerger/ytdlp-ffmpeg \
   --config-location /config/yt-dlp.conf \
   --format "best[height<=720]" \
   "https://example.com/video"
 ```
 
-### Fetching the latest videos from a certain playlists on a Synology NAS
 
-**Use Case**: Using the Scheduled Tasks feature of Synology DSM to download the latest videos from a certain playlists nightly, and then having them synced to mobile devices.
+## Docker Compose Example
+```yaml
+services:
+  yt-dlp:
+    image: hheimbuerger/ytdlp-ffmpeg
+    volumes:
+      - ./downloads:/media
+      - ./config:/config
+    environment:
+      - PUID=1000
+      - PGID=1000
+    command: >
+      --config-location /config/yt-dlp.conf
+      --download-archive /config/archive.txt
+      --output "/media/%(uploader)s/%(title)s.%(ext)s"
+      "https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"
+```
+
+
+## Full Usage Example: Syncing playlists onto Android tablets via Synology NAS
+
+**Use Case**: Using the Scheduled Tasks feature of Synology DSM to download the latest videos from certain playlists nightly, and then having them synced to mobile devices.
 
 **Setup Instructions**:
 
@@ -82,18 +85,18 @@ TODO: create a user account for this
 
 ```yaml
 # channels to archive
-"ytuser:tagesschau"                                 # ARD Tagesschau
-"https://www.youtube.com/@weltspiegel"              # ARD Weltspiegel
-"https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"  # ZDF Auslandsjournal (example)
+"ytuser:tagesschau"                                                         # ARD Tagesschau
+"https://www.youtube.com/@weltspiegel"                                      # ARD Weltspiegel
+"https://www.youtube.com/playlist?list=PLdPrKDvwrog5pMbxPzu-607xvSOoRmNLR"  # ZDF Auslandsjournal
 
 # which videos to download
---download-archive /config/ytdlp-news-downloader.archive     # remember what you already downloaded across runs
+--download-archive /config/news.archive                      # read and update the list of video IDs already downloaded across runs, persistent storage
 --match-filter "is_live & !was_live & title !~ (?i)Podcast"  # ignore live streams, VODs and podcasts
 --break-on-existing                                          # we'll go reverse chronological through each playlist, until we reach an already downloaded item
 --break-per-input                                            # apply break-on-existing per channel/playlist
 
-# define the filename structure
---output "%(uploader)s/%(upload_date>%Y-%m-%d)s - %(title)s.%(ext)s"
+# define the filename structure (e.g. group by channel, then order chronologically when shown alphabetically)
+--output "%(uploader)s %(upload_date>%Y-%m-%d)s - %(title)s.%(ext)s"
 
 # choose which quality to download
 --format "best[height<=1080]/bestvideo[height<=1080][fps<=30]+bestaudio/bestvideo[height<=1080]+bestaudio/best"
@@ -102,14 +105,12 @@ TODO: create a user account for this
 --embed-metadata
 --embed-subs
 --sub-langs "en.*,de.*,fr.*,al.*,*.live_chat"  # adjust to languages you understand
-# --write-description
-# --write-thumbnail
 
 # Synology-specific
 --no-mtime     # we don't want the real mtime, because we're using the mtime (time of download) as an indicator what to 'touch'
                # outside of the Docker container, which is necessary to make Synology Cloud Sync detect and queue it up for synchronization!
---no-progress  # we're not gonna watch this in realtime anyway
---no-colors    # turn off colored output, they don't display well in the logs
+--no-progress  # the script will run headless, so we're only interested in outcomes
+--no-colors    # turn off colored output, it doesn't render well in the logs
 
 # system config
 --cache-dir /tmp/ffmpeg_cache
@@ -144,34 +145,44 @@ fi
 
 This touches on a real oddity of DSM. Synology Cloud Sync will not detect changes in files created by a Docker container through a host volume!
 Sounds crazy? I agree!
-I had this (kinda) confirmed as "by design" from Synology support for an earlier DSM version (6.x?). I think it's still the case,
-but please prove me wrong or show me a better workaround!
+I had this (kinda) confirmed as "by design" from Synology support for an earlier DSM version (6.x?). I think it's still the case, but please prove me wrong or show me a better workaround!
 
 What this script is doing is `touch`ing all the files once again from outside the Docker container when that has finished, which
 then helps making Synology Cloud Sync pick this.
 
-6. TODO: Now we need to set up this command in the DSM Task Scheduler
+You could now open an SSH connection to your Synology and test this by simply exucuting the newly created script with `sudo` (because we'll set up the Task Scheduler to run this as root as well).
 
-7. TODO: Setup cloud sync
+6. Next, we need to run that script via the DSM Task Scheduler. I'm assuming DSM 7.2 here. Open the `Control Panel > Task Scheduler`, then click on `Create > Scheduled Task > User-defined script`:
 
-8. TODO: test execution
+    **Task**: `Nightly news sync`, or any other name of your choosing  
+    **User**: `root`, I believe this requires to be run as root to allow `docker run`, but would be nice if someone found a way to run it as the `docker` user.  
+    **Schedule**: e.g. set to `Repeat: Daily` and `Start Time: 03:00`.  
+    **Send run details by email**: `yes`, if you want to monitor this closely for failures in the beginning  
+    **User-defined script**: `/bin/sh /volume1/docker/ytdlp-news-downloader/run_docker_as_scheduled_task.sh`  
 
-### Docker Compose Example
-```yaml
-services:
-  yt-dlp:
-    image: hheimbuerger/ytdlp-ffmpeg
-    volumes:
-      - ./downloads:/media
-      - ./config:/config
-    environment:
-      - PUID=1000
-      - PGID=1000
-    command: >
-      --config-location /config/yt-dlp.conf
-      --download-archive /config/archive.txt
-      --output "/media/%(uploader)s/%(title)s.%(ext)s"
-      "https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"
+7. To get this onto your mobile devices, in DSM open `Cloud Sync` and create or reuse a connection with your favorite cloud storage provider (most have a 100 GB plan for ~2€/month, which I find sufficient for this). I recommend setting the **Sync direction** to `Bidirectional`. This allows you to simply delete watched videos from the mobile devices, which is the natural purging.
+You could probably also do this with Synology Drive or SMB or WebDAV, but this works well because of the following:
+
+8. On Android tablets/phones, I highly recommend the amazing [MetaCtrl apps, like AutoSync/DropSync/OneSync](https://metactrl.com/), which sync all the videos to your mobile devices in the background.
+
+Finally: the videos just appear in your favorite editor automatically — this entire flow is now fully automated!
+
+## Troubleshooting and Development
+
+### Version Information
+```bash
+# FFmpeg version
+✗ docker run --rm -it --entrypoint="" hheimbuerger/ytdlp-ffmpeg ffmpeg -version | grep "ffmpeg version"
+ffmpeg version 8.0 Copyright (c) 2000-2025 the FFmpeg developers
+
+# yt-dlp version (downloaded at runtime, so you'll get a different one)
+✗ docker run --rm -it hheimbuerger/ytdlp-ffmpeg --version  
+Installed 1 package in 79ms
+2025.09.19.232813
+
+# Python version
+✗ docker run --rm -it --entrypoint="" hheimbuerger/ytdlp-ffmpeg uv run python --version                
+Python 3.13.7
 ```
 
 ### Interactive Shell (for debugging)
