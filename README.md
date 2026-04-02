@@ -1,6 +1,6 @@
 # ytdlp-ffmpeg
 
-Lightweight, non-root, container image for yt-dlp command line, including FFmpeg, fetching the latest yt-dlp prerelease at execution time.
+Lightweight, non-root, container image for yt-dlp command line, including FFmpeg and Deno, fetching the latest yt-dlp prerelease at execution time.
 
 ## Overview
 
@@ -19,17 +19,21 @@ docker run --rm --volume=$(pwd):/media hheimbuerger/ytdlp-ffmpeg "https://www.yo
 - **Why uv**: Modern Python package manager that handles Python Runtime management
 
 ### FFmpeg
-- **Version**: FFmpeg 8.0 with comprehensive codec support (x264, x265, libass, opus, etc.)
-- **Source**: `mwader/static-ffmpeg:8.0` — Hardened static PIE binaries from [mwader/static-ffmpeg](https://hub.docker.com/r/mwader/static-ffmpeg/) with no external dependencies, copied over at image build time
+- **Version**: FFmpeg 8.1 with comprehensive codec support (x264, x265, libass, opus, etc.)
+- **Source**: `mwader/static-ffmpeg:8.1` — Hardened static PIE binaries from [mwader/static-ffmpeg](https://hub.docker.com/r/mwader/static-ffmpeg/) with no external dependencies, copied over at image build time
 
 ### Python Runtime
-- **Version**: Python 3.13.7
+- **Version**: Python 3.13.12
 - **Source**: Installed via uv at image build time
 
 ### yt-dlp
-- **Version**: *latest*, at container runtime!
+- **Version**: *latest*, at container execution time!
 - **Source**: Installed dynamically at container execution time via `uvx --prerelease=allow`
 - **Why this approach**: yt-dlp is changing daily and often needs to adapt to its sources, so this reduces the need to constantly rebuild the Docker image
+
+### External JS Scripts
+- **JS Runtime**: Includes Deno 2.7+
+- **EJS Challenge Solver Scripts**: Installed dynamically at container execution time alongside yt-dlp (using the `[default]` dependency group)
 
 
 ## Docker Run Examples
@@ -173,16 +177,16 @@ Finally: the videos just appear in your favorite editor automatically — this e
 ```bash
 # FFmpeg version
 ✗ docker run --rm -it --entrypoint="" hheimbuerger/ytdlp-ffmpeg ffmpeg -version | grep "ffmpeg version"
-ffmpeg version 8.0 Copyright (c) 2000-2025 the FFmpeg developers
+ffmpeg version 8.1 Copyright (c) 2000-2026 the FFmpeg developers
 
 # yt-dlp version (downloaded at runtime, so you'll get a different one)
 ✗ docker run --rm -it hheimbuerger/ytdlp-ffmpeg --version  
-Installed 1 package in 79ms
-2025.09.19.232813
+Installed 11 packages in 50ms
+2026.03.29.233709
 
 # Python version
 ✗ docker run --rm -it --entrypoint="" hheimbuerger/ytdlp-ffmpeg uv run python --version                
-Python 3.13.7
+Python 3.13.12
 ```
 
 ### Interactive Shell (for debugging)
