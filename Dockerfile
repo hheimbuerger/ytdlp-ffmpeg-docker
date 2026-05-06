@@ -2,19 +2,21 @@
 FROM ghcr.io/astral-sh/uv:alpine
 
 # Copy static ffmpeg binaries (no external dependencies)
-COPY --from=mwader/static-ffmpeg:8.1 /ffmpeg /usr/local/bin/ffmpeg
-COPY --from=mwader/static-ffmpeg:8.1 /ffprobe /usr/local/bin/ffprobe
+COPY --from=mwader/static-ffmpeg:8.1.1 /ffmpeg /usr/local/bin/ffmpeg
+COPY --from=mwader/static-ffmpeg:8.1.1 /ffprobe /usr/local/bin/ffprobe
 
-# Install Deno binary
+# Install Deno binary from edge (not in stable); coreutils from stable only to
+# avoid musl symbol mismatches (edge coreutils uses renameat2 which stable musl
+# doesn't export, but ffmpeg needs).
 RUN apk add --no-cache \
     --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
     --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
-    deno \
-    coreutils
+    deno && \
+    apk add --no-cache coreutils
 # also installs coreutils, because that silences the `realpath: --: No such file or directory` warning of uvx running in Alpine (busybox doesn't support that parameter)
 
 # Set environment variables
-ENV PYTHONUNBUFFERED=1 \      
+ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     UV_PYTHON_INSTALL_DIR=/tmp/uv-python \
     UV_CACHE_DIR=/tmp/uv-cache \
@@ -32,10 +34,10 @@ ENV PYTHONUNBUFFERED=1 \
 #RUN mkdir -p /config /media /tmp/uv-python /tmp/uv-cache /tmp/uv-tools /tmp/deno-cache && \
 #    chmod 777               /tmp/uv-python /tmp/uv-cache /tmp/uv-tools /tmp/deno-cache
 RUN mkdir -p /config /media && \
-    chmod 777 /config /media         
+    chmod 777 /config /media
 
 # Install Python using uv
-RUN uv python install 3.13.12 && \
+RUN uv python install 3.13.13 && \
     rm -rf /tmp/uv-cache
 
 # Create a non-root user for security and proper file permissions
